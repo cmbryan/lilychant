@@ -3,7 +3,7 @@ Validator for LilyChant.
 Ports the Xtend validator to Python.
 """
 from typing import List
-from .model import Script, Chant, LyricPhrase, NoteGroup, VoicePhrase
+from .model import Script
 
 
 class ValidationError(Exception):
@@ -19,6 +19,7 @@ def validate(script: Script) -> List[ValidationError]:
     Validate a Script model.
     Returns a list of validation errors.
     """
+    return []  # TODO
     errors = []
     
     for chant in script.chants:

@@ -3,101 +3,123 @@ Data model for LilyChant AST.
 Ports the EMF metamodel to Python dataclasses.
 """
 from dataclasses import dataclass, field
-from enum import Enum
 from typing import List, Optional
-
-
-class Barline(Enum):
-    """Barline type."""
-    SINGLE = "|"
-    DOUBLE = "||"
-
-
-@dataclass
-class VoiceName:
-    """Voice name definition."""
-    name: str
 
 
 @dataclass
 class Note:
     """Musical note."""
     pitch: str
-    duration: Optional[str] = None
+    duration: str = None
     
     def to_ly_string(self) -> str:
         """Convert to LilyPond string."""
-        if self.duration:
-            return f"{self.pitch}{self.duration}"
-        return self.pitch
+        return f"{self.pitch}{self.duration}"
+
+
+@dataclass
+class Notes:
+    """List of notes."""
+    notes: List[Note] = field(default_factory=list)
 
 
 @dataclass
 class VoicePhrase:
     """Voice phrase with notes."""
-    name: VoiceName
-    notes: List[Note] = field(default_factory=list)
+    name: str
+    notes: Notes
 
 
 @dataclass
-class TonePhrase:
-    """Tone phrase definition."""
+class Phrase:
+    """Phrase definition."""
     name: str
-    voices: List[VoicePhrase] = field(default_factory=list)
+    voice_phrases: List[VoicePhrase] = field(default_factory=list)
+
+
+@dataclass
+class Voice:
+    """Voice definition."""
+    name: str
+    clef: str
+
+    def __hash__(self) -> int:
+        return hash((self.name, self.clef))
 
 
 @dataclass
 class Tone:
     """Tone definition."""
     name: str
-    voice_names: List[VoiceName] = field(default_factory=list)
-    phrases: List[TonePhrase] = field(default_factory=list)
+    voices: List[Voice] = field(default_factory=list)
+    phrases: List[Phrase] = field(default_factory=list)
 
 
 @dataclass
-class Syllable:
-    """Base class for syllables."""
+class Word:
+    """Base class for words (syllables)."""
     literal: str
-    emphasis: bool = False
+    # emphasis: bool = False
 
 
 @dataclass
-class IdRule(Syllable):
-    """ID rule syllable."""
-    pass
-
-
-@dataclass
-class HyphenRule(Syllable):
+class HyphenRule(Word):
     """Hyphen rule syllable."""
     pass
 
 
 @dataclass
-class ExtenderRule(Syllable):
+class ExtenderRule(Word):
     """Extender rule syllable."""
     pass
 
 
 @dataclass
-class SkipRule(Syllable):
+class SkipRule(Word):
     """Skip rule syllable."""
     pass
 
 
 @dataclass
-class NoteGroup:
-    """Note group with syllables."""
-    syllables: List[Syllable] = field(default_factory=list)
-    noemphasis: bool = False
+class WordGroup:
+    """Group of words enclosed in angle brackets."""
+    words: str
+
+
+@dataclass
+class Word:
+    """Single word or syllable."""
+    type: str  # TODO: Enum
+    literal: str = "text"
+
+
+@dataclass
+class PhraseWords:
+    """Collection of words/syllables in a phrase."""
+    words: List[WordGroup|Word]
+
+
+@dataclass
+class Barline:
+    """Barline"""
+    barline: str = "|"
+    
+    def __str__(self):
+        return self.barline
 
 
 @dataclass
 class LyricPhrase:
     """Lyric phrase."""
-    explicit_phrase: Optional[TonePhrase] = None
-    note_groups: List[NoteGroup] = field(default_factory=list)
-    bar: Barline = Barline.SINGLE
+    explicit_phrase: Optional[Phrase] = None
+    phrase_words: PhraseWords = None
+    barline: Barline = Barline()
+
+
+@dataclass
+class ExplicitPhrase:
+    """An explicit reference to a musical phrase."""
+    phrase: Phrase
 
 
 @dataclass
@@ -111,8 +133,8 @@ class Chant:
 @dataclass
 class Format:
     """Format options."""
-    raggedbottom: bool = False
-    raggedlastbottom: bool = False
+    ragged_bottom: bool = False
+    ragged_last_bottom: bool = False
 
 
 @dataclass

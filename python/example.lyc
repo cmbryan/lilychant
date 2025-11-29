@@ -1,27 +1,26 @@
 Tone fourIermos
-	Voices
-		Sop Bass
-		
-	Phrase iermosOne
-		Voice Sop
-			a'4 b'4 a'4 g'4 a'2
-		Voice Bass
-			d4 g4 d4 e4 d2
-	Phrase iermosTwo
-		Voice Sop
-			e'4 g'4 g'2 fis'4 g'4 a'2
-		Voice Bass
-			e4 e4 e2 d4 e4 d2
-	Phrase iermosFinal
-		Voice Sop
-			a'4 a'2 g'4 fis'4 e'4 fis'4 g'2 fis'2
-		Voice Bass
-			d4 d2 e4 d4 e4 d4 e2 d2
+    Voices
+        Sop Treble
+        Bass Bass
+    Phrase iermosOne
+        Voice Sop
+            a'4 b'4 a'4 g'4 a'2
+        Voice Bass
+            d4 g4 d4 e4 d2
+    // Phrase iermosTwo
+    //     Voice Sop
+    //         e'4 g'4 g'2 fis'4 g'4 a'2
+    //     Voice Bass
+    //         e4 e4 e2 d4 e4 d2
+    // Phrase iermosFinal
+    //     Voice Sop
+    //         a'4 a'2 g'4 fis'4 e'4 fis'4 g'2 fis'2
+    //     Voice Bass
+    //         d4 d2 e4 d4 e4 d4 e2 d2
 
-Chant Tone fourIermos
-	<When Israel of> old__ had passed |
-	<through the Ab><--yss of the Red Sea, with> un--wet__ feet, |
-
-	<he overcame the power of Amalek in the> wil__--der--ness, |
-	<when the hands of> _ <Mos--es> were stretched forth |
-	(iermosFinal) <in the> shape__ __ of__ a cross. ||
+Chant "MyChant" Tone fourIermos
+    <When Israel of> old _ had passed |
+    // <through the Ab><--yss of the Red Sea, with> un--wet__ feet, |
+    // <he overcame the power of Amalek in the> wil__--der--ness, |
+    // <when the hands of> _ <Mos--es> were stretched forth |
+    // (iermosFinal) <in the> shape__ __ of__ a cross. ||

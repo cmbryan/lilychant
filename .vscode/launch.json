@@ -4,13 +4,23 @@
     // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
     "version": "0.2.0",
     "configurations": [
-    {
+        
+{
+    "name": "Pytest",
+    "type": "python",
+    "request": "launch",
+    "module": "pytest",
+    "console": "integratedTerminal",
+    "justMyCode": false,
+    "args": ["-v"]
+},
+{
     "name": "Python: As Module",
     "type": "python",
     "request": "launch",
     "module": "${command:extension.commandvariable.file.relativeFileDotsNoExtension}",
     "console": "integratedTerminal",
-    "justMyCode": true,
+    "justMyCode": false,
     "args": ["${workspaceFolder}/python/example.lyc", "-o", "output.ly"]
 }
     ]

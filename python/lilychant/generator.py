@@ -2,255 +2,191 @@
 Code generator for LilyChant.
 Ports the Xtend generator to Python.
 """
-from typing import List, Optional
-from .model import (
-    Script, Chant, LyricPhrase, NoteGroup, Note, VoiceName,
-    TonePhrase, VoicePhrase, Syllable, Barline
-)
+from typing import DefaultDict, Dict, List, Tuple
+from .model import Script, Chant, Note, Word, Voice, WordGroup
 
 
-def get_voice_notes(model: Script, chant: Chant, voice_name: VoiceName) -> List[str]:
+def generate_note_group(word_group: WordGroup, note: Note) -> List[str]:
+    """Generate notes for a word group."""
+    assert len(word_group.words) >= 3
+    return [note.pitch + str(note.duration)] \
+        + [note.pitch + r'\breve' for _ in range(len(word_group.words)-2)] \
+        + [note.pitch + str(note.duration)]
+
+
+def generate_voices(chant: Chant) -> Tuple[Dict[Voice,List[str]]]:
+    """Generate pitches by mapping the words onto the notes of the tone.
+    
+    Returns a 2-element list for treble and bass staves, each containing a list of notes
     """
-    Get the notes for a voice in a chant.
-    Ported from getVoiceNotes in Xtend.
-    """
-    current_phrase_index = -1
-    result = []
-    
-    for lyric_phrase in chant.phrases:
-        if lyric_phrase.explicit_phrase is not None:
-            current_phrase_index = chant.tone.phrases.index(lyric_phrase.explicit_phrase)
-        else:
-            current_phrase_index = (current_phrase_index + 1) % len(chant.tone.phrases)
-            # Special case for 'final' phrase
-            while (chant.tone.phrases[current_phrase_index].name.lower().endswith("final") 
-                   and current_phrase_index != 0):
-                current_phrase_index = (current_phrase_index + 1) % len(chant.tone.phrases)
-        
-        note_phrase = chant.tone.phrases[current_phrase_index]
-        
-        # Find target voice
-        target_voice = None
-        for voice in note_phrase.voices:
-            if voice.name.name == voice_name.name:
-                target_voice = voice
-                break
-        
-        if target_voice is None:
-            continue
-        
-        # Match the notes to the syllables
-        note_index = 0
-        for note_group in lyric_phrase.note_groups:
-            syllables = [s for s in note_group.syllables 
-                        if s.literal not in ['_', '__', '--']]
-            inside_group = False
-            
-            # Print the notes
-            syllable_index = 0
-            in_slur = False
-            emphasis_added = False
-            
-            while syllable_index < len(note_group.syllables):
-                try:
-                    if note_index >= len(target_voice.notes):
-                        # Validator should have caught this!
-                        # Can't fail at this stage, so use the last pitch
-                        note = target_voice.notes[-1] if target_voice.notes else None
-                    else:
-                        note = target_voice.notes[note_index]
-                    
-                    if note is None:
-                        break
-                        
-                    syllable = note_group.syllables[syllable_index]
-                    
-                    if syllable.literal == "--" or syllable.literal == "_":
-                        # skip to the next syllable
-                        pass
-                    elif syllable.literal == "__":
-                        if not do_group_syllables(len(syllables)):
-                            if not in_slur:
-                                # Remove any trailing bar tokens
-                                while result and 'bar' in result[-1]:
-                                    result.pop()
-                                result.append("(")
-                                in_slur = True
-                            
-                            # slurring implies advance to the next note,
-                            # *unless* it's the first of a note-group, in which case
-                            # the advance has already happened!
-                            if syllable_index > 0:
-                                note_index += 1
-                            
-                            # This adds the actual note:
-                            if note_index < len(target_voice.notes):
-                                next_note = target_voice.notes[note_index]
-                                result.append(next_note.to_ly_string())
-                            
-                            if (syllable_index + 1 == len(note_group.syllables) or
-                                note_group.syllables[syllable_index + 1].literal != "__"):
-                                result.append(")")
-                                in_slur = False
-                    else:
-                        if in_slur:
-                            result.append(")")
-                            in_slur = False
-                        
-                        if do_group_syllables(len(syllables)):
-                            if syllable_index == 0:
-                                # First and last of the group get their own notes
-                                result.append(note.to_ly_string())
-                            elif (syllable_index == 1 and 
-                                  len(note_group.syllables) > 0 and
-                                  note_group.syllables[0].literal == '--'):
-                                # First and last of the group get their own notes
-                                result.append(note.to_ly_string())
-                            elif syllable_index == len(note_group.syllables) - 1:
-                                # First and last of the group get their own notes
-                                result.append(note.to_ly_string())
-                                result.append(r'\bar ""')
-                                inside_group = False
-                            elif not inside_group:
-                                # Print the group 'breve' note
-                                result.append(note.pitch + r'\breve')
-                                inside_group = True
-                            # else: No new note: falls under the previous breve
-                        else:
-                            # This adds the actual note:
-                            if note_group.noemphasis:
-                                # enforce no emphasis in this group
-                                # (even if the note in the tone specifies it!)
-                                result.append(note.pitch + '4')
-                            elif syllable.emphasis and not emphasis_added:
-                                # emphasis on this syllable in the group ('*')
-                                result.append(note.pitch + '2')
-                                emphasis_added = True
-                            elif emphasis_added:
-                                if (syllable_index == len(note_group.syllables) - 1 and
-                                    note_group == lyric_phrase.note_groups[-1]):
-                                    # this is the last syllable in the phrase.
-                                    # Even though emphasis has been added, this one needs to be long
-                                    result.append(note.pitch + '2')
-                                else:
-                                    # emphasis is already added, so make this one short
-                                    result.append(note.pitch + '4')
-                            else:
-                                # no emphasis requested, and none applied previously
-                                result.append(note.to_ly_string())
-                            result.append(r'\bar ""')
-                            # For non-grouped syllables, advance note_index after each syllable
-                            # (grouped syllables share notes, so we only advance at the end)
-                            if not do_group_syllables(len(syllables)):
-                                note_index += 1
-                            
-                except IndexError as e:
-                    print(f"More syllables than notes! ({note_index} >= {len(target_voice.notes)})")
-                    print(f"  Phrase: {note_phrase.name}")
-                    raise e
-                
-                syllable_index += 1
-            
-            # Only advance note_index here if we're grouping syllables
-            # (non-grouped syllables already advanced per syllable above)
-            if do_group_syllables(len(syllables)):
-                note_index += 1
-        
-        # Add barline
-        if lyric_phrase.bar == Barline.SINGLE:
-            result.append(r'\bar "|"')
-            result.append('\n')
-        elif lyric_phrase.bar == Barline.DOUBLE:
-            result.append(r'\bar "||"')
-            result.append('\n')
-    
-    result.append(r'\bar "|."')
-    return result
-
-
-def generate_voices(model: Script, chant: Chant) -> str:
-    """Generate voice definitions."""
-    lines = []
-    for voice in chant.tone.voice_names:
-        notes = get_voice_notes(model, chant, voice)
-        notes_str = ' '.join(notes)
-        lines.append(f"{voice.name} = {{")
-        lines.append(f"\t{notes_str}")
-        lines.append("}")
-        lines.append("")
-    return '\n'.join(lines)
-
-
-def generate_lyrics(model: Script, chant: Chant) -> str:
-    """Generate lyrics section."""
-    result = ["\twords = \\lyricmode {"]
-    
-    for lyric_phrase in chant.phrases:
-        for note_group in lyric_phrase.note_groups:
-            print_syllables = [s for s in note_group.syllables 
-                             if s.literal != '_']
-            lyric_syllables = [s for s in note_group.syllables 
-                             if s.literal not in ['_', '__', '--']]
-            
-            result.append('\t')
-            
-            if do_group_syllables(len(lyric_syllables)):
-                # Group all but the first and last syllables into a single quoted string
-                syl_idx = 0
-                
-                # First syllable
-                while syl_idx < len(print_syllables) and print_syllables[syl_idx].literal == '--':
-                    result.append(' ')
-                    result.append(to_ly_string(print_syllables[syl_idx]))
-                    syl_idx += 1
-                
-                if syl_idx < len(print_syllables):
-                    result.append(' ')
-                    result.append(to_ly_string(print_syllables[syl_idx]))
-                    syl_idx += 1
-                
-                # Middle syllables
-                result.append(' "')
-                while syl_idx < len(print_syllables) - 1:
-                    if print_syllables[syl_idx].literal != '--':
-                        result.append(to_ly_string(print_syllables[syl_idx]))
-                        if (syl_idx + 1 < len(print_syllables) and 
-                            print_syllables[syl_idx + 1].literal != '--'):
-                            # next is a new word
-                            result.append(' ')
-                    syl_idx += 1
-                result.append('" ')
-                
-                # Last
-                if syl_idx < len(print_syllables):
-                    if print_syllables[syl_idx].literal == '--':
-                        result.append(' --')
-                    result.append(to_ly_string(print_syllables[syl_idx]))
+    lines = (DefaultDict(list), DefaultDict(list))
+    for voice in chant.tone.voices:  # e.g. Soprano, Bass...
+        phrase_idx = -1
+        for ly_idx, lyric_phrase in enumerate(chant.phrases):
+            if lyric_phrase.explicit_phrase:
+                phrase_idx = chant.tone.phrases.index(lyric_phrase.explicit_phrase)
             else:
-                for syllable in print_syllables:
-                    result.append(to_ly_string(syllable))
-                    result.append(' ')
+                # Choose the right phrase
+                if ly_idx == len(chant.phrases) - 1:
+                    # Special case for 'final' phrase
+                    # TODO Document this feature
+                    found_final = False
+                    for p_idx, phrase in enumerate(chant.tone.phrases):
+                        if phrase.name.lower().endswith("final"):
+                            phrase_idx = p_idx
+                            found_final = True
+                            break
+
+                if not found_final:
+                    phrase_idx = (phrase_idx + 1) % len(chant.tone.phrases)
+
+            # This is the phrase we're in
+            note_phrase = chant.tone.phrases[phrase_idx]
             
-            result.append('\n')
+            # And this is the voice within that phrase
+            target_voice = None
+            for phrase_voice in note_phrase.voice_phrases:
+                if phrase_voice.name == voice.name:
+                    target_voice = phrase_voice
+                    break
+            
+            # Now, match the notes to the Words
+            words = lyric_phrase.phrase_words.words
+            note_index = 0
+            in_slur = False
+            line = []
+            for word_idx, word_or_group in enumerate(words):
+                # emphasis_added = False
+
+                if isinstance(word_or_group, WordGroup):
+                    line += list(generate_note_group(word_or_group, target_voice.notes.notes[note_index]))
+                    note_index += 1
+                elif isinstance(word_or_group, Word):
+                    slur = ""
+                    next_word_or_group = words[word_idx+1] if word_idx < len(words) - 1 else None
+                    if next_word_or_group:
+                        if in_slur:
+                            if next_word_or_group and next_word_or_group.type not in ["skip", "extender"]:
+                                slur = ")"
+                                in_slur = False
+                        else:
+                            if next_word_or_group and next_word_or_group.type in ["skip", "extender"]:
+                                slur = "("
+                                in_slur = True
+
+                    line.append(target_voice.notes.notes[note_index].to_ly_string() + slur)
+                    if word_or_group.type in ["text", "skip"]:
+                        note_index += 1
+                else:
+                    assert False
+
+            # Add to the result
+            result_idx = 0 if voice.clef == "treble" else 1
+            lines[result_idx][voice].append(" ".join(line))
+            
+            # Add barline
+            # TODO
+
+    return lines
+
+
+def generate_lyrics(chant: Chant) -> str:
+    """Generate lyrics section."""
+    lines = []
+    for phrase in chant.phrases:
+        line = []
+        for word_or_group in phrase.phrase_words.words:
+            if isinstance(word_or_group, WordGroup):
+                words = word_or_group.words
+                line.append(words[0].literal)
+                line.append('"')
+                line += [word.literal for word in word_or_group.words[1:-1]]
+                line.append('"')
+                line.append(words[-1].literal)
+            elif isinstance(word_or_group, Word):
+                if word_or_group.type != "skip":
+                    line.append(word_or_group.literal)
+            else:
+                assert False
+        lines.append(" ".join(line))
     
-    result.append("\t}")
-    return ''.join(result)
+    return lines
 
 
-def to_ly_string(syllable: Syllable) -> str:
-    """Convert syllable to LilyPond string."""
-    if syllable.literal == '__':
-        # Don't print vocal extenders
-        return ''
-    return syllable.literal
+def generate_chant(model: Script, chant: Chant) -> List[str]:
+    lines = []
+    if chant.name:
+        lines.append("% =======================")
+        lines.append(f"% {chant.name}")
+        lines.append("% =======================")
+    
+    lines.append("% =======================")
+    lines.append("% Notes")
+    lines.append("% =======================")
+    voices = generate_voices(chant)
+    for stave in voices:
+        for voice, notes in stave.items():
+            lines.append(f"{voice.name} = {{")
+            lines += notes
+            lines.append("}")
+
+    lines.append("% =======================")
+    lines.append("% Lyrics")
+    lines.append("% =======================")
+    lines.append(r"words = \lyricmode {")
+    lines += generate_lyrics(chant)
+    lines.append(r"}")
+    
+    if len(model.chants) > 1:
+        lines.append(f'\\markup {{ \\bold \\fontsize #6 \\pad-markup #3 "{chant.name}" }}')
+    else:
+        lines.append(f'\\header {{ title = "{chant.name}" }}')
+    
+    lines.append("")
+    lines.append(r'\score {')
+    lines.append(r'  \new ChoirStaff \with {')
+    lines.append(r'    instrumentName = \markup \bold "Choir:"')
+    lines.append(r'  }')
+    lines.append(r'  <<')
+    lines.append(r"    #(set-accidental-style 'neo-modern 'Score)")
+
+    lines.append(r'    \new Staff {')
+    lines.append(r'      % \key g \major')
+    lines.append(r'      \cadenzaOn')
+    lines.append(r'      <<{')
+    for voice in chant.tone.voices:
+        if voice.clef == "treble":
+            lines.append(rf'        \new Voice = "{voice.name}" {{')
+            lines.append( r'          %\voiceOne')
+            lines.append(rf'          \{voice.name}')
+            lines.append( r'        }')
+    lines.append( r'      }>>')
+    lines.append( r'      }')
+
+    lines.append(rf'    \new Lyrics \lyricsto "{chant.tone.voices[0].name}" {{ \words }}')
+
+    lines.append(r'    \new Staff {')
+    lines.append(r'      \clef bass')
+    lines.append(r'      % \key g \major')
+    lines.append(r'      \cadenzaOn')
+    lines.append(r'      <<{')
+    for voice in chant.tone.voices:
+        if voice.clef == "bass":
+            lines.append(rf'        \new Voice = "{voice.name}" {{')
+            lines.append( r'          %\voiceOne')
+            lines.append(rf'          \{voice.name}')
+            lines.append( r'        }')
+    lines.append( r'      }>>')
+    lines.append( r'      }')
+
+    lines.append(r'>>')
+    lines.append(r'}')
+    lines.append("")
+
+    return lines
 
 
-def do_group_syllables(num_syllables: int) -> bool:
-    """Check if syllables should be grouped."""
-    return num_syllables >= 5
-
-
-def generate(model: Script, filename: Optional[str] = None) -> str:
+def generate(model: Script) -> str:
     """
     Generate LilyPond output from a Script model.
     Ported from doGenerate in Xtend.
@@ -260,82 +196,17 @@ def generate(model: Script, filename: Optional[str] = None) -> str:
         return ""
     
     lines = []
-    lines.append(r'\version "2.16.2"')
-    lines.append("")
-    lines.append("% =======================")
-    lines.append("% Global Variables")
-    lines.append("% =======================")
-    lines.append(r'alignleft = \once \override LyricText #\'self-alignment-X = #-1')
-    lines.append("")
+    lines.append(r'\version "2.24.3"')
+    lines.append(r"alignleft = \once \override LyricText.self-alignment-X = #-1")
     
     for chant in model.chants:
-        if chant.name is not None:
-            lines.append("% =======================")
-            lines.append(f"% Score for {chant.name}")
-            lines.append("% =======================")
-        
-        lines.append("%")
-        lines.append("% voices")
-        lines.append("%")
-        lines.append(generate_voices(model, chant))
-        
-        lines.append("% =======================")
-        lines.append("% Lyrics")
-        lines.append("% =======================")
-        lines.append(generate_lyrics(model, chant))
-        lines.append("")
-        
-        if chant.name is not None:
-            if len(model.chants) > 1:
-                lines.append(f'\\markup {{ \\bold \\fontsize #6 \\pad-markup #3 "{chant.name}" }}')
-            else:
-                lines.append(f'\\header {{ title = "{chant.name}" }}')
-        
-        lines.append("")
-        lines.append(r'\score {')
-        lines.append(r'  \new ChoirStaff \with {')
-        lines.append(r'    instrumentName = \markup \bold "Choir:"')
-        lines.append(r'  }')
-        lines.append(r'  <<')
-        lines.append(r'    #(set-accidental-style \'neo-modern \'Score)')
-        lines.append(r'    \new Staff {')
-        lines.append(r'      \key g \major')
-        lines.append(r'      \cadenzaOn')
-        lines.append(r'      <<{')
-        lines.append(r'	  \new Voice = "Sop" {')
-        lines.append(r'	    %\voiceOne')
-        lines.append(r'	    \Sop')
-        lines.append(r'	  }')
-        lines.append(r'	}>>')
-        lines.append(r'    }')
-        lines.append(r'    \new Lyrics \lyricsto "Sop" { \words }')
-        lines.append(r'    \new Staff {')
-        lines.append(r'      \key g \major')
-        lines.append(r'      \clef bass')
-        lines.append(r'      \cadenzaOn')
-        lines.append(r'      <<{')
-        lines.append(r'	  \new Voice = "Bass" {')
-        lines.append(r'	    %\voiceOne')
-        lines.append(r'	    \Bass')
-        lines.append(r'	  }')
-        lines.append(r'	}>>')
-        lines.append(r'    }')
-        lines.append(r'  >>')
-        lines.append(r'}')
-        lines.append("")
+        lines += generate_chant(model, chant)
     
-    lines.append("% =======================")
-    lines.append("% Layout")
-    lines.append("% =======================")
     lines.append(r'\paper {')
     if model.format and model.format.raggedbottom:
         lines.append('ragged-bottom = ##t')
-    else:
-        lines.append('ragged-bottom = ##f')
     if model.format and model.format.raggedlastbottom:
         lines.append('ragged-last-bottom = ##t')
-    else:
-        lines.append('ragged-last-bottom = ##f')
     lines.append(r'}')
     lines.append("")
     lines.append(r'\layout {')

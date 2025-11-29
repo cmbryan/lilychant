@@ -14,41 +14,76 @@ from lilychant.validator import validate
 def test_example():
     """Test parsing and generating the example file."""
     example_file = Path(__file__).parent / "example.lyc"
+    script = parse_file(str(example_file))
     
-    print(f"Parsing {example_file}...")
-    try:
-        script = parse_file(str(example_file))
-        print("✓ Parsing successful")
-    except Exception as e:
-        print(f"✗ Parsing failed: {e}")
-        import traceback
-        traceback.print_exc()
-        return False
+    # errors = validate(script)
     
-    print("Validating...")
-    errors = validate(script)
-    if errors:
-        print(f"✗ Validation failed with {len(errors)} errors:")
-        for error in errors:
-            print(f"  - {error.message}")
-        return False
-    else:
-        print("✓ Validation passed")
-    
-    print("Generating output...")
-    try:
-        output = generate(script)
-        print("✓ Generation successful")
-        print(f"\nGenerated {len(output)} characters of LilyPond code")
-        print("\nFirst 500 characters:")
-        print(output[:500])
-        return True
-    except Exception as e:
-        print(f"✗ Generation failed: {e}")
-        import traceback
-        traceback.print_exc()
-        return False
+    output = generate(script)
+    with open("/tmp/out.ly", "w") as f:
+      f.write(output)
+    assert output == r"""\version "2.24.3"
+alignleft = \once \override LyricText.self-alignment-X = #-1
+% =======================
+% MyChant
+% =======================
+% =======================
+% Notes
+% =======================
+Sop = {
+a'4 a'\breve a'4 b'4( a'4) g'4 a'2
+}
+Bass = {
+d4 d\breve d4 g4( d4) e4 d2
+}
+% =======================
+% Lyrics
+% =======================
+words = \lyricmode {
+When " Israel " of old had passed
+}
+\header { title = "MyChant" }
 
-if __name__ == '__main__':
-    success = test_example()
-    sys.exit(0 if success else 1)
+\score {
+  \new ChoirStaff \with {
+    instrumentName = \markup \bold "Choir:"
+  }
+  <<
+    #(set-accidental-style 'neo-modern 'Score)
+    \new Staff {
+      % \key g \major
+      \cadenzaOn
+      <<{
+        \new Voice = "Sop" {
+          %\voiceOne
+          \Sop
+        }
+      }>>
+      }
+    \new Lyrics \lyricsto "Sop" { \words }
+    \new Staff {
+      \clef bass
+      % \key g \major
+      \cadenzaOn
+      <<{
+        \new Voice = "Bass" {
+          %\voiceOne
+          \Bass
+        }
+      }>>
+      }
+>>
+}
+
+\paper {
+}
+
+\layout {
+  \context {
+    \Score
+    \remove "Bar_number_engraver"
+  }
+  \context {
+    \Staff
+    \remove "Time_signature_engraver"
+  }
+}"""

@@ -68,7 +68,6 @@ def main():
     except Exception as e:
         print(f"Error generating output: {e}", file=sys.stderr)
         raise e
-        # sys.exit(1)
     
     # Write output
     if args.output:
